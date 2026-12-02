@@ -6,34 +6,49 @@ permalink: /tools/translator
 ---
 
 <style>
-.cmp-translator, .cmp-translator * { box-sizing: border-box; }
-.cmp-translator { max-width: 900px; margin: 0 auto; line-height: 1.5; }
-.cmp-translator h1 { line-height: 1.2; }
-.cmp-translator textarea { display: block; width: 100%; min-height: 210px; padding: 12px; font: 14px/1.5 monospace; border: 1px solid #aaa; border-radius: 5px; resize: vertical; }
+/* Converter-specific layout and form controls; shared site styles handle
+   typography, page width, colours and buttons. */
+.cmp-translator textarea,
+.cmp-translator input {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--button-radius);
+}
+.cmp-translator textarea {
+  display: block;
+  width: 100%;
+  min-height: 210px;
+  padding: 12px;
+  font-family: monospace;
+  font-size: .9rem;
+  resize: vertical;
+}
 .cmp-translator label { display: block; margin: 12px 0 5px; font-weight: 600; }
-.cmp-translator input, .cmp-translator select, .cmp-translator button { font: inherit; padding: 8px 12px; border: 1px solid #aaa; border-radius: 5px; }
-.cmp-translator input { width: 100%; max-width: 420px; }
-.cmp-translator button { cursor: pointer; background: #fff; }
+.cmp-translator input::placeholder,
+.cmp-translator textarea::placeholder { color: var(--color-muted); opacity: 1; }
 .cmp-translator button:disabled { opacity: .5; cursor: default; }
-.cmp-translator #convert { background: #263d34; color: white; border-color: #263d34; }
-.cmp-translator details { border-bottom: 1px solid #ddd; padding: 12px 0; }
+.cmp-translator details { border-bottom: 1px solid var(--color-border); padding: 12px 0; }
 .cmp-translator summary { cursor: pointer; font-weight: 600; }
 .cmp-translator .settings { padding: 4px 0 12px 18px; }
-.cmp-translator .word-row { display: flex; align-items: center; gap: 8px; margin: 2px 0; line-height: 1.2; font-size: 14px; }
+.cmp-translator .word-row { display: flex; align-items: center; gap: 8px; margin: 2px 0; line-height: 1.2; font-size: .875rem; }
 .cmp-translator .word-row.file-break { margin-top: 10px; }
 .cmp-translator .word-row label { width: 46px; flex-shrink: 0; margin: 0; font-family: monospace; }
 .cmp-translator .modifier-row label { width: 175px; font-family: inherit; }
-.cmp-translator .word-row input { min-width: 0; padding: 3px 7px; border-radius: 3px; max-width: 300px; }
-.cmp-translator .settings h2 { font-size: 1.15rem; margin-top: 24px; }
-.cmp-translator .settings h3 { font-size: 1rem; margin: 14px 0 5px; }
+.cmp-translator .word-row input { width: 100%; min-width: 0; padding: 3px 7px; max-width: 300px; }
+.cmp-translator .settings h2 { margin: 24px 0 12px; }
+.cmp-translator .settings h3 { margin: 14px 0 5px; }
 .cmp-translator .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
-.cmp-translator .hint { color: #555; font-size: .9rem; }
-.cmp-translator #error { color: #a02020; white-space: pre-wrap; overflow-wrap: anywhere; }
-.cmp-translator #status { color: #555; }
+.cmp-translator #error { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmp-translator #error:not(:empty) { border-inline-start: 3px solid var(--color-accent); padding-inline-start: 12px; }
+@media (max-width: 480px) {
+  .cmp-translator .settings { padding-inline-start: 0; }
+  .cmp-translator .modifier-row label { width: 45%; }
+}
 </style>
 
-<div class="cmp-translator">
-<h1>PGN Translator</h1>
+<div class="cmp-translator container container--narrow section section--compact">
+<h1 class="page-title">PGN Translator</h1>
 <label for="input">Paste your PGN</label>
 <textarea id="input" spellcheck="false" placeholder="1. e4 e5 (1... c5 2. Nf3 {You can include branches}) 2. Nf3 Nc6 {You can include existing annotations}"></textarea>
 <details>
@@ -49,7 +64,7 @@ permalink: /tools/translator
       <input id="modifier2" type="text" value="encased in ice">
     </div>
     <h2>Picture words</h2>
-    <p class="hint">Edit any word below. Changes apply to your next conversion and remain in memory until you reload the page.</p>
+    <p class="muted">Edit any word below. Changes apply to your next conversion and remain in memory until you reload the page.</p>
     <div id="wordList"></div>
     <h2>Promotion modifiers</h2>
     <div class="word-row modifier-row">
@@ -71,14 +86,14 @@ permalink: /tools/translator
   </div>
 </details>
 <div class="actions">
-  <button id="convert" disabled>Convert PGN</button>
-  <button id="restore" type="button">Restore default settings</button>
+  <button class="button button--primary" id="convert" disabled>Convert PGN</button>
+  <button class="button button--secondary" id="restore" type="button">Restore default settings</button>
 </div>
-<p id="status" role="status">Loading chess.js…</p>
+<p class="muted" id="status" role="status">Loading chess.js…</p>
 <div id="error" role="alert"></div>
 <label for="output">Output PGN</label>
 <textarea id="output" readonly spellcheck="false"></textarea>
-<div class="actions"><button id="copy" disabled>Copy output</button></div>
+<div class="actions"><button class="button button--secondary" id="copy" disabled>Copy output</button></div>
 <script type="module">
 // The default picture-word table, carried forward from the previous version.
 // Each row contains the eight ranks of one file, in order from rank 1 to 8.
