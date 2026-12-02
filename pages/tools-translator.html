@@ -1,0 +1,345 @@
+---
+layout: default
+title: PGN Translator
+description: Translate chess PGNs into Chess Memory Palace picture words, including variations, disambiguations and promotions.
+permalink: /tools/translator
+---
+
+<style>
+.cmp-translator, .cmp-translator * { box-sizing: border-box; }
+.cmp-translator { max-width: 900px; margin: 0 auto; line-height: 1.5; }
+.cmp-translator h1 { line-height: 1.2; }
+.cmp-translator textarea { display: block; width: 100%; min-height: 210px; padding: 12px; font: 14px/1.5 monospace; border: 1px solid #aaa; border-radius: 5px; resize: vertical; }
+.cmp-translator label { display: block; margin: 12px 0 5px; font-weight: 600; }
+.cmp-translator input, .cmp-translator select, .cmp-translator button { font: inherit; padding: 8px 12px; border: 1px solid #aaa; border-radius: 5px; }
+.cmp-translator input { width: 100%; max-width: 420px; }
+.cmp-translator button { cursor: pointer; background: #fff; }
+.cmp-translator button:disabled { opacity: .5; cursor: default; }
+.cmp-translator #convert { background: #263d34; color: white; border-color: #263d34; }
+.cmp-translator details { border-bottom: 1px solid #ddd; padding: 12px 0; }
+.cmp-translator summary { cursor: pointer; font-weight: 600; }
+.cmp-translator .settings { padding: 4px 0 12px 18px; }
+.cmp-translator .word-row { display: flex; align-items: center; gap: 8px; margin: 2px 0; line-height: 1.2; font-size: 14px; }
+.cmp-translator .word-row.file-break { margin-top: 10px; }
+.cmp-translator .word-row label { width: 46px; flex-shrink: 0; margin: 0; font-family: monospace; }
+.cmp-translator .modifier-row label { width: 175px; font-family: inherit; }
+.cmp-translator .word-row input { min-width: 0; padding: 3px 7px; border-radius: 3px; max-width: 300px; }
+.cmp-translator .settings h2 { font-size: 1.15rem; margin-top: 24px; }
+.cmp-translator .settings h3 { font-size: 1rem; margin: 14px 0 5px; }
+.cmp-translator .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.cmp-translator .hint { color: #555; font-size: .9rem; }
+.cmp-translator #error { color: #a02020; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmp-translator #status { color: #555; }
+</style>
+
+<div class="cmp-translator">
+<h1>PGN Translator</h1>
+<label for="input">Paste your PGN</label>
+<textarea id="input" spellcheck="false" placeholder="1. e4 e5 (1... c5 2. Nf3 {You can include branches}) 2. Nf3 Nc6 {You can include existing annotations}"></textarea>
+<details>
+  <summary>Customise settings</summary>
+  <div class="settings">
+    <h2>Disambiguation modifiers</h2>
+    <div class="word-row modifier-row">
+      <label for="modifier1">Modifier for Piece I</label>
+      <input id="modifier1" type="text" value="" placeholder="Blank by default">
+    </div>
+    <div class="word-row modifier-row">
+      <label for="modifier2">Modifier for Piece II</label>
+      <input id="modifier2" type="text" value="encased in ice">
+    </div>
+    <h2>Picture words</h2>
+    <p class="hint">Edit any word below. Changes apply to your next conversion and remain in memory until you reload the page.</p>
+    <div id="wordList"></div>
+    <h2>Promotion modifiers</h2>
+    <div class="word-row modifier-row">
+      <label for="promotion-n">Promotion to knight</label>
+      <input id="promotion-n" type="text" value="(with a knight)">
+    </div>
+    <div class="word-row modifier-row">
+      <label for="promotion-b">Promotion to bishop</label>
+      <input id="promotion-b" type="text" value="(with a bishop)">
+    </div>
+    <div class="word-row modifier-row">
+      <label for="promotion-r">Promotion to rook</label>
+      <input id="promotion-r" type="text" value="(with a rook)">
+    </div>
+    <div class="word-row modifier-row">
+      <label for="promotion-q">Promotion to queen</label>
+      <input id="promotion-q" type="text" value="" placeholder="Blank by default">
+    </div>
+  </div>
+</details>
+<div class="actions">
+  <button id="convert" disabled>Convert PGN</button>
+  <button id="restore" type="button">Restore default settings</button>
+</div>
+<p id="status" role="status">Loading chess.js…</p>
+<div id="error" role="alert"></div>
+<label for="output">Output PGN</label>
+<textarea id="output" readonly spellcheck="false"></textarea>
+<div class="actions"><button id="copy" disabled>Copy output</button></div>
+<script type="module">
+// The default picture-word table, carried forward from the previous version.
+// Each row contains the eight ranks of one file, in order from rank 1 to 8.
+const rows = {
+  '': [
+    'toast|tent|thumb|tree|doll|dish|duck|dove',
+    'ant|nun|gnome|nurse|nail|winch|neck|knife',
+    'moth|moon|mime|Mir|mole|match|mask|muff',
+    'heart|horn|ram|roar|earl|roach|rake|raft',
+    'lute|lawn|lamb|lore|lol|leech|hulk|wolf',
+    'jet|jeans|jam|shark|shell|judge|chick|chef',
+    'goat|gun|gum|crab|clam|coach|cake|gift',
+    'foot|fan|foam|frog|flute|fudge|fox|five'
+  ],
+  N: [
+    'dodo|tandem|diamond|dragon|tulip|teacher|digger|diver',
+    'windmill|ninja|nomad|narwhal|nylon|angel|necklace|anvil',
+    'moped|monster|mammoth|meerkat|mussel|machine|magpie|muffin',
+    'robot|heron|Roman|robber|ruler|airship|rocket|raven',
+    'lobster|lantern|lemur|walrus|lily|lychee|locust|lava',
+    'cheetah|genie|gymnast|giraffe|cello|shisha|hedgehog|shovel',
+    'kitten|canoe|camel|ogre|eagle|ketchup|cockroach|coffee',
+    'feather|phoenix|vampire|fairy|waffle|Fuji|Viking|fiver'
+  ],
+  B: [
+    'Titanic|tangerine|tambourine|astronaut|telescope|dishwasher|woodpecker|daffodil',
+    'anteater|nanobot|winemaker|newspaper|Hannibal|anchovy|unicorn|inventor',
+    'mastodon|manatee|museum|umbrella|millipede|machete|hummingbird|amphora',
+    'hairdryer|Robin Hood|ramekin|warrior|relative|archerfish|harpsichord|referee',
+    'albatross|alien|limousine|wheelbarrow|lollipop|Alsatian|alpaca|elephant',
+    'shuttlecock|chinchilla|chimpanzee|chariot|jellyfish|jujube|jaguar|shoveler',
+    'catapult|candyfloss|kimono|crocodile|koala|kedgeree|coconut|governor',
+    'footballer|vinegar|feminist|hovercraft|flamingo|fisherman|Victory|favela'
+  ],
+  R: [
+    'Tutankhamen|dandelion|tamarillo|tarantula|diplodocus|didgeridoo|tapioca|advertisement',
+    'Antarctica|nanoneedle|anemone|Naroditsky|Napoleon|enchilada|anaconda|infantryman',
+    'meteorite|mahonia|Mamedyarov|marionette|melodica|majordomo|magnolia|amphetamine',
+    'rhododendron|rhinoceros|armadillo|respirator|rollercoaster|Argentina|orangutan|ravioli',
+    'lederhosen|jalapeño|Lamborghini|allosaurus|Eulalia|Algeria|helicopter|leviathan',
+    'Chateaubriand|generator|gymnasium|jabberwocky|shopaholic|shabu-shabu|washing machine|shaving powder',
+    'caterpillar|iguanodon|chameleon|accordion|gladiator|cappuccino|kookaburra|cafetière',
+    'phytoplankton|ventriloquist|fumigator|fortepiano|philosopher|vigilante|avocado|vuvuzela'
+  ],
+  Q: [
+    'statue|stone|stomach|starfish|satellite|stopwatch|stegosaurus|stove',
+    'Santa|sin bin|snowman|snorkel|snail|sponge|sunglasses|sunflower',
+    'scimitar|salmon|simoom|samurai|cymbal|smash burger|smokestack|samovar',
+    'sardine|serpent|Cyberman|sorcerer|cereal|surgeon|sparkler|servant',
+    'sloth|saloon|salamander|sailor|celluloid|sledgehammer|slug|sulphur',
+    'sausage dog|Sichuan|sashimi|Sojourner|seashell|sushi chef|sashiko|sous-chef',
+    'squid|scone|sycamore|squirrel|skeleton|Scotch|skyscraper|saxophone',
+    'softball|sphinx|sophomore|sapphire|soufflé|savage|sovkhoz|safe haven'
+  ],
+  K: [
+    'potato|button|poppadom|butterfly|bottle|pottage|petticoat|batfish',
+    'panda|banana|binman|Pioneer|pineapple|banjo|Pinocchio|bonfire',
+    'behemoth|Bohemian|biomembrane|boomerang|bumblebee|bombshell|pumpkin|pamphlet',
+    'pirate|brain|pyramid|barbarian|barrel|brush|porcupine|perfume',
+    'bulldozer|balloon|blimp|pliosaurus|bluebell|bleach|pelican|bailiff',
+    'budget|pigeon|pyjamas|badger|busheler|pushchair|pushcart|bush fowl',
+    'baguette|Pocahontas|Pac-Man|boxer|bagel|package|peacock|Bigfoot',
+    'bovid|puffin|bivium|beaver|buffalo|bee-fish|bivouac|puff of…'
+  ]
+};
+const files = 'abcdefgh';
+const defaults = Object.freeze(Object.fromEntries(Object.entries(rows).flatMap(([piece, group]) =>
+  group.flatMap((row, f) => row.split('|').map((word, r) => [piece + files[f] + (r + 1), word]))
+)));
+let pictureWords = { ...defaults };
+const $ = id => document.getElementById(id);
+let Chess;
+const promotionDefaults = Object.freeze({ n: '(with a knight)', b: '(with a bishop)', r: '(with a rook)', q: '' });
+
+// Settings editor: one visible list of every entry when expanded.
+const wordInputs = new Map();
+const pieceNames = { '': 'Pawn', N: 'Knight', B: 'Bishop', R: 'Rook', Q: 'Queen', K: 'King' };
+for (const [piece, name] of Object.entries(pieceNames)) {
+  const heading = document.createElement('h3');
+  heading.textContent = name + ' moves';
+  $('wordList').append(heading);
+  for (const file of files) {
+    for (let rank = 1; rank <= 8; rank++) {
+      const key = piece + file + rank;
+      const row = document.createElement('div');
+      row.className = 'word-row' + (rank === 1 && file !== 'a' ? ' file-break' : '');
+      const label = document.createElement('label');
+      label.htmlFor = 'word-' + key;
+      label.textContent = key;
+      const input = document.createElement('input');
+      input.id = label.htmlFor;
+      input.type = 'text';
+      input.autocomplete = 'off';
+      input.value = defaults[key];
+      input.addEventListener('input', () => { pictureWords[key] = input.value; });
+      wordInputs.set(key, input);
+      row.append(label, input);
+      $('wordList').append(row);
+    }
+  }
+}
+$('restore').addEventListener('click', () => {
+  pictureWords = { ...defaults };
+  $('modifier1').value = '';
+  $('modifier2').value = 'encased in ice';
+  for (const [piece, value] of Object.entries(promotionDefaults)) $('promotion-' + piece).value = value;
+  for (const [key, input] of wordInputs) input.value = defaults[key];
+  $('error').textContent = '';
+  $('status').textContent = Chess ? 'Defaults restored. Input and output unchanged.' : 'Defaults restored. Chess.js not loaded.';
+});
+
+// Tokenise without discarding any original text. The sticky expression must
+// match at the current index, so malformed input cannot be silently skipped.
+function tokenize(pgn) {
+  const re = /\s+|\[(?:"(?:\\.|[^"\\])*"|[^\]"\r\n])*\]|\{[^}]*\}|;[^\r\n]*|\(|\)|\$\d+|\d+\.(?:\.\.)?|1\/2-1\/2|1-0|0-1|\*|[^\s(){}\[\];$*]+/gy;
+  const tokens = [];
+  let pos = 0;
+  while (pos < pgn.length) {
+    // PGN escape lines beginning with % are ignored by the chess logic.
+    if (pgn[pos] === '%' && (pos === 0 || /[\r\n]/.test(pgn[pos - 1]))) {
+      const text = pgn.slice(pos).match(/^[^\r\n]*/)[0];
+      tokens.push({type: 'other', text}); pos += text.length; continue;
+    }
+    re.lastIndex = pos;
+    const match = re.exec(pgn);
+    if (!match) throw new Error('Invalid or unclosed PGN token near character ' + (pos + 1));
+    const text = match[0];
+    let type = 'move';
+    if (text === '(' || text === ')') type = text;
+    else if (text[0] === '[') type = 'header';
+    else if (/^(?:\*|1-0|0-1|1\/2-1\/2)$/.test(text)) type = 'result';
+    else if (/^\s|^[{;$]|^\d+\.|^e\.?p\.?$/i.test(text)) type = 'other';
+    tokens.push({type, text});
+    pos = re.lastIndex;
+  }
+  return tokens;
+}
+
+// Piece I = queenside, or nearer own back rank if on the same file.
+// Piece II = kingside, or further forward if on the same file.
+function disambiguation(move, legalMoves) {
+  if (move.piece === 'p' && !move.captured) return 0;
+  // A promotion generates four legal moves from one square. Count that
+  // pawn once, not four times.
+  const alternatives = [...new Set(legalMoves.filter(m =>
+    m.piece === move.piece && m.to === move.to && m.from !== move.from &&
+    (move.piece !== 'p' || m.captured)
+  ).map(m => m.from))];
+  if (!alternatives.length) return 0;
+  if (alternatives.length > 1) return 3;
+  const other = alternatives[0];
+  if (move.from[0] !== other[0]) return move.from[0] < other[0] ? 1 : 2;
+  const nearer = move.color === 'w' ? Number(move.from[1]) < Number(other[1]) : Number(move.from[1]) > Number(other[1]);
+  return nearer ? 1 : 2;
+}
+function normaliseSAN(san) {
+  return san.replace(/[!?]+$/g, '').replace(/[+#]+$/g, '').replace(/0/g, 'O');
+}
+function imageFor(move, legalMoves, options) {
+  const kind = disambiguation(move, legalMoves);
+  const key = (move.piece === 'p' ? '' : move.piece.toUpperCase()) + move.to;
+  const word = pictureWords[key]?.trim();
+  if (!word) return '';
+  if (kind === 3) return 'DOUBLE-DISAMBIGUATION';
+  const modifier = kind === 1 ? options.modifier1 : kind === 2 ? options.modifier2 : '';
+  const promotion = move.promotion ? options.promotionModifiers[move.promotion] : '';
+  const image = [word, modifier, promotion].filter(Boolean).join(' ');
+  if (/[{}]/.test(image)) throw new Error('Picture words and modifiers cannot contain curly braces (PGN comment delimiters).');
+  return image;
+}
+
+function annotatePGN(pgn, options) {
+  const tokens = tokenize(pgn);
+  const stack = [];
+  let chess = new Chess();
+  let lastBefore = null;
+  let pendingFen = null;
+  let started = false;
+  let ended = false;
+  let result = '';
+  let count = 0;
+  for (const token of tokens) {
+    result += token.text;
+    if (token.type === 'header') {
+      if (ended && !stack.length) { started = false; ended = false; pendingFen = null; lastBefore = null; }
+      if (!started) {
+        const fen = token.text.match(/^\[FEN\s+"([^"]+)"\s*\]$/i);
+        if (fen) pendingFen = fen[1];
+      }
+      continue;
+    }
+    if (token.type === 'result') {
+      if (!stack.length) ended = true;
+      continue;
+    }
+    if (token.type === '(') {
+      if (!lastBefore || ended) throw new Error('Variation has no preceding move.');
+      stack.push({chess, lastBefore});
+      chess = new Chess(lastBefore);
+      lastBefore = null;
+      continue;
+    }
+    if (token.type === ')') {
+      const saved = stack.pop();
+      if (!saved) throw new Error('Unmatched closing parenthesis.');
+      chess = saved.chess;
+      lastBefore = saved.lastBefore;
+      continue;
+    }
+    if (token.type !== 'move') continue;
+    if (!started || ended) {
+      chess = pendingFen && !ended ? new Chess(pendingFen) : new Chess();
+      started = true; ended = false; pendingFen = null; lastBefore = null;
+    }
+    const legalMoves = chess.moves({verbose: true});
+    const move = legalMoves.find(m => normaliseSAN(m.san) === normaliseSAN(token.text));
+    if (!move) throw new Error('Could not understand move "' + token.text + '".\nPosition: ' + chess.fen());
+    // Insert our own first comment, without inspecting or altering user comments.
+    result += ' {' + imageFor(move, legalMoves, options) + '}';
+    lastBefore = chess.fen();
+    chess.move({from: move.from, to: move.to, promotion: move.promotion});
+    count++;
+  }
+  if (stack.length) throw new Error('Unclosed variation.');
+  return {text: result, count};
+}
+
+$('convert').addEventListener('click', () => {
+  $('error').textContent = '';
+  try {
+    const {text, count} = annotatePGN($('input').value, {
+      modifier1: $('modifier1').value.trim(), modifier2: $('modifier2').value.trim(),
+      promotionModifiers: Object.fromEntries(Object.keys(promotionDefaults).map(piece => [piece, $('promotion-' + piece).value.trim()]))
+    });
+    $('output').value = text;
+    $('copy').disabled = !text;
+    $('status').textContent = 'Converted ' + count + ' move' + (count === 1 ? '' : 's') + '.';
+  } catch (error) {
+    $('error').textContent = error.message;
+    $('status').textContent = 'Conversion failed. Previous output unchanged.';
+  }
+});
+$('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('output').value);
+    $('status').textContent = 'Output copied.';
+  } catch {
+    $('output').focus(); $('output').select();
+    $('status').textContent = 'Output selected. Press Ctrl+C or Cmd+C to copy.';
+  }
+});
+
+// Load the self-hosted chess rules library.
+try {
+  ({Chess} = await import('/assets/js/chess.js'));
+  $('convert').disabled = false;
+  $('status').textContent = 'Ready.';
+} catch (error) {
+  $('error').textContent = 'Could not load the chess.js library. Please check your internet connection and reload the page.\n\n' + error.message;
+  $('status').textContent = 'Chess.js unavailable.';
+}
+</script>
+</div>
+
