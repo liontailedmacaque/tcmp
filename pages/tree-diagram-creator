@@ -2,7 +2,7 @@
 layout: default
 title: Tree diagram creator
 description: Add Image Notation to your PGN and create a downloadable tree diagram of your repertoire.
-permalink: /tree-diagram-creator
+permalink: /tree-diagram-creator/
 ---
 
 <style>
