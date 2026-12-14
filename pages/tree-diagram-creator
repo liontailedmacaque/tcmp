@@ -1,0 +1,877 @@
+---
+layout: default
+title: Tree diagram creator
+description: Add Image Notation to your PGN and create a downloadable tree diagram of your repertoire.
+permalink: /tree-diagram-creator
+---
+
+<style>
+/* Converter-specific layout and form controls; shared site styles handle
+   typography, page width, colours and buttons. */
+.cmp-translator textarea,
+.cmp-translator input {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--button-radius);
+}
+.cmp-translator textarea {
+  display: block;
+  width: 100%;
+  min-height: 210px;
+  padding: 12px;
+  font-family: monospace;
+  font-size: .9rem;
+  resize: vertical;
+}
+.cmp-translator label { display: block; margin: 12px 0 5px; font-weight: 600; }
+.cmp-translator input::placeholder,
+.cmp-translator textarea::placeholder { color: var(--color-muted); opacity: 1; }
+.cmp-translator .button:disabled, .cmp-map .button:disabled { opacity: .5; cursor: default; }
+.cmp-translator details { border-bottom: 1px solid var(--color-border); padding: 12px 0; }
+.cmp-translator summary { cursor: pointer; font-weight: 600; }
+.cmp-translator .settings { padding: 4px 0 12px 18px; }
+.cmp-translator .word-row { display: flex; align-items: center; gap: 8px; margin: 2px 0; line-height: 1.2; font-size: .875rem; }
+.cmp-translator .word-row.file-break { margin-top: 10px; }
+.cmp-translator .word-row label { width: 46px; flex-shrink: 0; margin: 0; font-family: monospace; }
+.cmp-translator .modifier-row label { width: 175px; font-family: inherit; }
+.cmp-translator .word-row input { width: 100%; min-width: 0; padding: 3px 7px; max-width: 300px; }
+.cmp-translator .settings h2 { margin: 24px 0 12px; }
+.cmp-translator .settings h3 { margin: 14px 0 5px; }
+.cmp-translator .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.cmp-translator #error { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmp-translator #error:not(:empty) { border-inline-start: 3px solid var(--color-accent); padding-inline-start: 12px; }
+@media (max-width: 480px) {
+  .cmp-translator .settings { padding-inline-start: 0; }
+  .cmp-translator .modifier-row label { width: 45%; }
+}
+
+.cmp-map .panel{border:1px solid var(--color-border);border-radius:var(--button-radius);background:var(--color-surface);overflow:hidden}
+.cmp-map .tools,.cmp-map .legend{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.cmp-map .tools{padding:13px 16px;border-bottom:1px solid var(--color-border)}
+.cmp-map .legend{padding:8px 16px;background:var(--color-background);font-size:.8rem;color:var(--color-muted);gap:15px}
+.cmp-map .legend span{display:inline-flex;gap:6px;align-items:center}
+.cmp-map .legend i{width:22px;border-top:2px solid}
+.cmp-map .legend .choice{border-top-style:dashed;color:var(--color-accent)}
+.cmp-map .legend .trans{border-top-style:dotted;color:#266784}
+.cmp-map #map-status{font-size:.87rem;color:var(--color-muted);margin:0}
+.cmp-map #map-viewport{height:clamp(350px,61vh,750px);overflow:auto;background:#fff}
+.cmp-map svg{display:block;margin:auto;overflow:hidden;max-width:none}
+.cmp-map .edge{fill:none;stroke:var(--color-text);stroke-width:1.8}
+.cmp-map .edge.choice{stroke:var(--color-accent);stroke-dasharray:7 5}
+.cmp-map .edge.trans{stroke:#266784;stroke-dasharray:2 5;stroke-linecap:round}
+.cmp-map .node{cursor:pointer}
+.cmp-map .node circle.dot{fill:var(--color-text);stroke:var(--color-text);stroke-width:2}
+.cmp-map .node.partial circle.dot,.cmp-map .node.root circle.dot{fill:white}
+.cmp-map .node.active circle.dot,.cmp-map .node:focus circle.dot{stroke:var(--color-accent);stroke-width:4}
+.cmp-map .node text{fill:var(--color-text);font:13px system-ui,sans-serif;paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+.cmp-map .node .sub{fill:var(--color-muted);font:12px ui-monospace,monospace}
+.cmp-map #map-detail{padding:12px 16px;border-top:1px solid var(--color-border);min-height:45px;font-size:.9rem;color:var(--color-muted);overflow-wrap:anywhere}
+.cmp-map .tools select {
+  font: inherit;
+  color: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--button-radius);
+  padding: 4px 8px;
+  max-width: 100%;
+}
+.cmp-map .zoom-controls .button { padding: 6px 10px; }
+.cmp-map .downloads { margin-bottom: 1.3em; }
+.cmp-map #map-status { padding:8px 16px; }
+.cmp-map #map-status:empty { display:none; }
+
+</style>
+
+<div class="cmp-translator container container--narrow section section--compact">
+<h1 class="page-title">Tree diagram creator</h1>
+<p>Paste a PGN or open a file to add Image Notation to each move and see your repertoire as a tree diagram.</p>
+<p>Everything takes place in your browser. Your repertoire is not sent anywhere or stored.</p>
+<label for="input">Paste your PGN</label>
+<textarea id="input" spellcheck="false" placeholder="1. e4 e5 (1... c5 2. Nf3 {You can include variations}) 2. Nf3 Nc6 {You can include existing annotations}"></textarea>
+<div class="actions"><span>Or,</span><button class="button button--secondary" id="open-pgn-file" type="button" disabled>Open PGN file</button><input id="map-file" type="file" accept=".pgn,.txt,text/plain" hidden><button class="button button--secondary" id="load-example" type="button" disabled>Load example</button></div>
+<details id="customisation">
+  <summary>Customise settings</summary>
+  <div class="settings">
+    <h2>Disambiguation modifiers</h2>
+    <div class="word-row modifier-row">
+      <label for="modifier1">Modifier for Piece I</label>
+      <input id="modifier1" type="text" value="" placeholder="Blank by default">
+    </div>
+    <div class="word-row modifier-row">
+      <label for="modifier2">Modifier for Piece II</label>
+      <input id="modifier2" type="text" value="encased in ice">
+    </div>
+    <h2>Picture words</h2>
+    <p class="muted">Picture words and modifiers apply to both the annotated PGN and the tree diagram the next time you generate them.</p>
+    <div id="wordList"></div>
+    <h2>Promotion modifiers</h2>
+    <div class="word-row modifier-row">
+      <label for="promotion-n">Promotion to knight</label>
+      <input id="promotion-n" type="text" value="(with a knight)">
+    </div>
+    <div class="word-row modifier-row">
+      <label for="promotion-b">Promotion to bishop</label>
+      <input id="promotion-b" type="text" value="(with a bishop)">
+    </div>
+    <div class="word-row modifier-row">
+      <label for="promotion-r">Promotion to rook</label>
+      <input id="promotion-r" type="text" value="(with a rook)">
+    </div>
+    <div class="word-row modifier-row">
+      <label for="promotion-q">Promotion to queen</label>
+      <input id="promotion-q" type="text" value="" placeholder="Blank by default">
+    </div>
+  </div>
+  <button class="button button--secondary" id="close-customisation" type="button"><span aria-hidden="true">▴</span> Close settings</button>
+</details>
+<div class="actions">
+  <button class="button button--primary" id="convert" disabled>Annotate PGN and create tree diagram</button>
+  <button class="button button--secondary" id="restore" type="button">Restore default settings</button>
+</div>
+<p class="muted" id="status" role="status">Loading chess rules…</p>
+<div id="error" role="alert"></div>
+<label for="output">Output PGN</label>
+<textarea id="output" readonly spellcheck="false"></textarea>
+<div class="actions"><button class="button button--secondary" id="copy" disabled>Copy PGN</button>
+<button class="button button--secondary" id="download-pgn" type="button" disabled>Download PGN</button></div>
+</div>
+<section class="cmp-map container" aria-labelledby="map-heading">
+<h2 class="page-title" id="map-heading">Tree diagram</h2>
+<section class="panel" aria-label="Repertoire diagram">
+<div class="tools">
+<label for="map-side">I’m playing</label><select id="map-side"><option value="auto">Auto detect</option><option value="w">White</option><option value="b">Black</option></select>
+<label for="map-labels">Labels</label><select id="map-labels"><option value="none">Dots only</option><option value="san">Algebraic notation</option><option value="words">Image notation</option><option value="both" selected>Both</option></select>
+<label><input type="checkbox" id="map-links" checked> Transpositions</label>
+<div class="zoom-controls" role="group" aria-label="Diagram zoom">
+  <button class="button button--secondary" id="map-out" type="button" disabled>− Zoom out</button>
+  <output id="map-zoom" aria-label="Zoom level">100%</output>
+  <button class="button button--secondary" id="map-in" type="button" disabled>+ Zoom in</button>
+</div>
+</div>
+<p id="map-status" role="status"></p>
+<div class="legend"><span><i></i>Opponent branches</span><span><i class="choice"></i>Your choices</span><span><i class="trans"></i>Same position</span></div>
+<div id="map-viewport" tabindex="0" aria-label="Scrollable tree diagram"></div>
+<div id="map-detail" aria-live="polite">Read from the bottom up. Select a dot to see its moves.</div>
+</section>
+<div class="downloads">
+  <button class="button button--secondary" id="map-download-png" type="button" disabled>Download PNG</button>
+  <button class="button button--secondary" id="map-download-svg" type="button" disabled>Download SVG</button>
+  <span id="map-download-status" role="status"></span>
+</div>
+</section>
+
+<script type="module">
+// Default Chess Memory Palace picture words.
+// Each row contains the eight ranks of one file, in order from rank 1 to 8.
+const rows = {
+  '': [
+    'toast|tent|thumb|tree|doll|dish|duck|dove',
+    'ant|nun|gnome|nurse|nail|winch|neck|knife',
+    'moth|moon|mime|Mir|mole|match|mask|muff',
+    'heart|horn|ram|roar|earl|roach|rake|raft',
+    'lute|lawn|lamb|lore|lol|leech|hulk|wolf',
+    'jet|jeans|jam|shark|shell|judge|chick|chef',
+    'goat|gun|gum|crab|clam|coach|cake|gift',
+    'foot|fan|foam|frog|flute|fudge|fox|five'
+  ],
+  N: [
+    'dodo|tandem|diamond|dragon|tulip|teacher|digger|diver',
+    'windmill|ninja|nomad|narwhal|nylon|angel|necklace|anvil',
+    'moped|monster|mammoth|meerkat|mussel|machine|magpie|muffin',
+    'robot|heron|Roman|robber|ruler|airship|rocket|raven',
+    'lobster|lantern|lemur|walrus|lily|lychee|locust|lava',
+    'cheetah|genie|gymnast|giraffe|cello|shisha|hedgehog|shovel',
+    'kitten|canoe|camel|ogre|eagle|ketchup|cockroach|coffee',
+    'feather|phoenix|vampire|fairy|waffle|Fuji|Viking|fiver'
+  ],
+  B: [
+    'Titanic|tangerine|tambourine|astronaut|telescope|dishwasher|woodpecker|daffodil',
+    'anteater|nanobot|winemaker|newspaper|Hannibal|anchovy|unicorn|inventor',
+    'mastodon|manatee|museum|umbrella|millipede|machete|hummingbird|amphora',
+    'hairdryer|Robin Hood|ramekin|warrior|relative|archerfish|harpsichord|referee',
+    'albatross|alien|limousine|wheelbarrow|lollipop|Alsatian|alpaca|elephant',
+    'shuttlecock|chinchilla|chimpanzee|chariot|jellyfish|jujube|jaguar|shoveler',
+    'catapult|candyfloss|kimono|crocodile|koala|kedgeree|coconut|governor',
+    'footballer|vinegar|feminist|hovercraft|flamingo|fisherman|Victory|favela'
+  ],
+  R: [
+    'Tutankhamen|dandelion|tamarillo|tarantula|diplodocus|didgeridoo|tapioca|advertisement',
+    'Antarctica|nanoneedle|anemone|Naroditsky|Napoleon|enchilada|anaconda|infantryman',
+    'meteorite|mahonia|Mamedyarov|marionette|melodica|majordomo|magnolia|amphetamine',
+    'rhododendron|rhinoceros|armadillo|respirator|rollercoaster|Argentina|orangutan|ravioli',
+    'lederhosen|jalapeño|Lamborghini|allosaurus|Eulalia|Algeria|helicopter|leviathan',
+    'Chateaubriand|generator|gymnasium|jabberwocky|shopaholic|shabu-shabu|washing machine|shaving powder',
+    'caterpillar|iguanodon|chameleon|accordion|gladiator|cappuccino|kookaburra|cafetière',
+    'phytoplankton|ventriloquist|fumigator|fortepiano|philosopher|vigilante|avocado|vuvuzela'
+  ],
+  Q: [
+    'statue|stone|stomach|starfish|satellite|stopwatch|stegosaurus|stove',
+    'Santa|sin bin|snowman|snorkel|snail|sponge|sunglasses|sunflower',
+    'scimitar|salmon|simoom|samurai|cymbal|smash burger|smokestack|samovar',
+    'sardine|serpent|Cyberman|sorcerer|cereal|surgeon|sparkler|servant',
+    'sloth|saloon|salamander|sailor|celluloid|sledgehammer|slug|sulphur',
+    'sausage dog|Sichuan|sashimi|Sojourner|seashell|sushi chef|sashiko|sous-chef',
+    'squid|scone|sycamore|squirrel|skeleton|Scotch|skyscraper|saxophone',
+    'softball|sphinx|sophomore|sapphire|soufflé|savage|sovkhoz|safe haven'
+  ],
+  K: [
+    'potato|button|poppadom|butterfly|bottle|pottage|petticoat|batfish',
+    'panda|banana|binman|Pioneer|pineapple|banjo|Pinocchio|bonfire',
+    'behemoth|Bohemian|biomembrane|boomerang|bumblebee|bombshell|pumpkin|pamphlet',
+    'pirate|brain|pyramid|barbarian|barrel|brush|porcupine|perfume',
+    'bulldozer|balloon|blimp|pliosaurus|bluebell|bleach|pelican|bailiff',
+    'budget|pigeon|pyjamas|badger|busheler|pushchair|pushcart|bush fowl',
+    'baguette|Pocahontas|Pac-Man|boxer|bagel|package|peacock|Bigfoot',
+    'bovid|puffin|bivium|beaver|buffalo|bee-fish|bivouac|puff of…'
+  ]
+};
+const files = 'abcdefgh';
+const defaults = Object.freeze(Object.fromEntries(Object.entries(rows).flatMap(([piece, group]) =>
+  group.flatMap((row, f) => row.split('|').map((word, r) => [piece + files[f] + (r + 1), word]))
+)));
+let pictureWords = { ...defaults };
+const $ = id => document.getElementById(id);
+let Chess;
+const promotionDefaults = Object.freeze({ n: '(with a knight)', b: '(with a bishop)', r: '(with a rook)', q: '' });
+
+// Settings editor: one visible list of every entry when expanded.
+const wordInputs = new Map();
+const pieceNames = { '': 'Pawn', N: 'Knight', B: 'Bishop', R: 'Rook', Q: 'Queen', K: 'King' };
+for (const [piece, name] of Object.entries(pieceNames)) {
+  const heading = document.createElement('h3');
+  heading.textContent = name + ' moves';
+  $('wordList').append(heading);
+  for (const file of files) {
+    for (let rank = 1; rank <= 8; rank++) {
+      const key = piece + file + rank;
+      const row = document.createElement('div');
+      row.className = 'word-row' + (rank === 1 && file !== 'a' ? ' file-break' : '');
+      const label = document.createElement('label');
+      label.htmlFor = 'word-' + key;
+      label.textContent = key;
+      const input = document.createElement('input');
+      input.id = label.htmlFor;
+      input.type = 'text';
+      input.autocomplete = 'off';
+      input.value = defaults[key];
+      input.addEventListener('input', () => { pictureWords[key] = input.value; });
+      wordInputs.set(key, input);
+      row.append(label, input);
+      $('wordList').append(row);
+    }
+  }
+}
+$('restore').addEventListener('click', () => {
+  pictureWords = { ...defaults };
+  $('modifier1').value = '';
+  $('modifier2').value = 'encased in ice';
+  for (const [piece, value] of Object.entries(promotionDefaults)) $('promotion-' + piece).value = value;
+  for (const [key, input] of wordInputs) input.value = defaults[key];
+  $('error').textContent = '';
+  $('status').textContent = 'Defaults restored. Generate the diagram again to apply them.';
+});
+
+// Tokenise without discarding any original text. The sticky expression must
+// match at the current index, so malformed input cannot be silently skipped.
+function tokenize(pgn) {
+  const re = /\s+|\[(?:"(?:\\.|[^"\\])*"|[^\]"\r\n])*\]|\{[^}]*\}|;[^\r\n]*|\(|\)|\$\d+|\d+\.(?:\.\.)?|1\/2-1\/2|1-0|0-1|\*|[^\s(){}\[\];$*]+/gy;
+  const tokens = [];
+  let pos = 0;
+  while (pos < pgn.length) {
+    // PGN escape lines beginning with % are ignored by the chess logic.
+    if (pgn[pos] === '%' && (pos === 0 || /[\r\n]/.test(pgn[pos - 1]))) {
+      const text = pgn.slice(pos).match(/^[^\r\n]*/)[0];
+      tokens.push({type: 'other', text}); pos += text.length; continue;
+    }
+    re.lastIndex = pos;
+    const match = re.exec(pgn);
+    if (!match) throw new Error('Invalid or unclosed PGN token near character ' + (pos + 1));
+    const text = match[0];
+    let type = 'move';
+    if (text === '(' || text === ')') type = text;
+    else if (text[0] === '[') type = 'header';
+    else if (/^(?:\*|1-0|0-1|1\/2-1\/2)$/.test(text)) type = 'result';
+    else if (/^\s|^[{;$]|^\d+\.|^e\.?p\.?$/i.test(text)) type = 'other';
+    tokens.push({type, text});
+    pos = re.lastIndex;
+  }
+  return tokens;
+}
+
+// Piece I = queenside, or nearer own back rank if on the same file.
+// Piece II = kingside, or further forward if on the same file.
+function disambiguation(move, legalMoves) {
+  if (move.piece === 'p' && !move.captured) return 0;
+  // A promotion generates four legal moves from one square. Count that
+  // pawn once, not four times.
+  const alternatives = [...new Set(legalMoves.filter(m =>
+    m.piece === move.piece && m.to === move.to && m.from !== move.from &&
+    (move.piece !== 'p' || m.captured)
+  ).map(m => m.from))];
+  if (!alternatives.length) return 0;
+  if (alternatives.length > 1) return 3;
+  const other = alternatives[0];
+  if (move.from[0] !== other[0]) return move.from[0] < other[0] ? 1 : 2;
+  const nearer = move.color === 'w' ? Number(move.from[1]) < Number(other[1]) : Number(move.from[1]) > Number(other[1]);
+  return nearer ? 1 : 2;
+}
+function normaliseSAN(san) {
+  return san.replace(/[!?]+$/g, '').replace(/[+#]+$/g, '').replace(/0/g, 'O');
+}
+function imageFor(move, legalMoves, options) {
+  const kind = disambiguation(move, legalMoves);
+  const key = (move.piece === 'p' ? '' : move.piece.toUpperCase()) + move.to;
+  const word = pictureWords[key]?.trim();
+  if (!word) return '';
+  if (kind === 3) return 'DOUBLE-DISAMBIGUATION';
+  const modifier = kind === 1 ? options.modifier1 : kind === 2 ? options.modifier2 : '';
+  const promotion = move.promotion ? options.promotionModifiers[move.promotion] : '';
+  const image = [word, modifier, promotion].filter(Boolean).join(' ');
+  if (/[{}]/.test(image)) throw new Error('Picture words and modifiers cannot contain curly braces (PGN comment delimiters).');
+  return image;
+}
+
+function annotatePGN(pgn, options) {
+  const tokens = tokenize(pgn);
+  const stack = [];
+  let chess = new Chess();
+  let lastBefore = null;
+  let pendingFen = null;
+  let started = false;
+  let ended = false;
+  let result = '';
+  let count = 0;
+  for (const token of tokens) {
+    result += token.text;
+    if (token.type === 'header') {
+      if (ended && !stack.length) { started = false; ended = false; pendingFen = null; lastBefore = null; }
+      if (!started) {
+        const fen = token.text.match(/^\[FEN\s+"([^"]+)"\s*\]$/i);
+        if (fen) pendingFen = fen[1];
+      }
+      continue;
+    }
+    if (token.type === 'result') {
+      if (!stack.length) ended = true;
+      continue;
+    }
+    if (token.type === '(') {
+      if (!lastBefore || ended) throw new Error('Variation has no preceding move.');
+      stack.push({chess, lastBefore});
+      chess = new Chess(lastBefore);
+      lastBefore = null;
+      continue;
+    }
+    if (token.type === ')') {
+      const saved = stack.pop();
+      if (!saved) throw new Error('Unmatched closing parenthesis.');
+      chess = saved.chess;
+      lastBefore = saved.lastBefore;
+      continue;
+    }
+    if (token.type !== 'move') continue;
+    if (!started || ended) {
+      chess = pendingFen && !ended ? new Chess(pendingFen) : new Chess();
+      started = true; ended = false; pendingFen = null; lastBefore = null;
+    }
+    const legalMoves = chess.moves({verbose: true});
+    const move = legalMoves.find(m => normaliseSAN(m.san) === normaliseSAN(token.text));
+    if (!move) {
+      const turn = chess.turn() === 'w' ? 'White' : 'Black';
+      throw new Error(`Could not read "${token.text}" for ${turn} on move ${chess.moveNumber()}.`);
+    }
+    // Insert our own first comment, without inspecting or altering user comments.
+    result += ' {' + imageFor(move, legalMoves, options) + '}';
+    lastBefore = chess.fen();
+    chess.move({from: move.from, to: move.to, promotion: move.promotion});
+    count++;
+  }
+  if (stack.length) throw new Error('Unclosed variation.');
+  return {text: result, count};
+}
+
+function getPictureOptions() {
+  return {
+      modifier1: $('modifier1').value.trim(), modifier2: $('modifier2').value.trim(),
+      promotionModifiers: Object.fromEntries(Object.keys(promotionDefaults).map(piece => [piece, $('promotion-' + piece).value.trim()]))
+    };
+}
+
+$('convert').addEventListener('click', () => {
+  $('error').textContent = '';
+  try {
+    const pgn = $('input').value;
+    const options = getPictureOptions();
+    const {text, count} = annotatePGN(pgn, options);
+    repertoireMap.generate(pgn, options);
+    $('output').value = text;
+    $('copy').disabled = !text;
+    $('download-pgn').disabled = !text;
+    $('status').textContent = 'Converted ' + count + ' move' + (count === 1 ? '' : 's') + '.';
+  } catch (error) {
+    $('error').textContent = error.message;
+    $('status').textContent = 'Could not generate the annotated PGN and tree diagram.';
+  }
+});
+function downloadFile(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+$('download-pgn').addEventListener('click', () => {
+  downloadFile(new Blob([$('output').value], {type: 'application/x-chess-pgn;charset=utf-8'}), 'annotated-repertoire.pgn');
+});
+$('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('output').value);
+    $('status').textContent = 'Output copied.';
+  } catch {
+    $('output').focus(); $('output').select();
+    $('status').textContent = 'Output selected. Press Ctrl+C or Cmd+C to copy.';
+  }
+});
+
+$('close-customisation').addEventListener('click', () => {
+  const settings = $('customisation');
+  const summary = settings.querySelector('summary');
+  settings.open = false;
+  summary.focus();
+  summary.scrollIntoView({block: 'nearest'});
+});
+
+const repertoireMap = (() => {
+const $ = id => document.getElementById('map-' + id);
+const positionKey = fen => fen.split(' ').slice(0, 4).join(' ');
+const emptyPosition = fen => ({fen, children: new Map()});
+
+function parseRepertoire(pgn, options) {
+  const roots = new Map(), stack = [];
+  let position, before, pendingFen, chess;
+  function reset() {
+    position = before = pendingFen = chess = null;
+  }
+  for (const {type, text} of tokenize(pgn.replace(/^\uFEFF/, ''))) {
+    if (type === 'header') {
+      if (stack.length) throw new Error('Unexpected PGN header within a variation.');
+      if (position) reset();
+      const fen = text.match(/^\[FEN\s+"([^"]+)"\s*\]$/i);
+      if (fen) pendingFen = fen[1];
+    } else if (type === 'result') {
+      if (!stack.length) reset();
+    } else if (type === '(') {
+      if (!before) throw new Error('Variation has no preceding move.');
+      stack.push({position, before, chess});
+      position = before;
+      before = null;
+      chess = new Chess(position.fen);
+    } else if (type === ')') {
+      if (!stack.length) throw new Error('Unmatched closing parenthesis.');
+      ({position, before, chess} = stack.pop());
+    } else if (type === 'move') {
+      if (!position) {
+        chess = pendingFen ? new Chess(pendingFen) : new Chess();
+        const fen = chess.fen();
+        if (!roots.has(fen)) roots.set(fen, emptyPosition(fen));
+        position = roots.get(fen);
+      }
+      const legal = chess.moves({verbose: true});
+      const move = legal.find(candidate => normaliseSAN(candidate.san) === normaliseSAN(text));
+      if (!move) throw new Error('Could not read "' + text + '" at move ' + chess.moveNumber() + '.');
+      const notation = chess.moveNumber() + (move.color === 'w' ? '.' : '...') + move.san;
+      const word = imageFor(move, legal, options);
+      chess.move({from: move.from, to: move.to, promotion: move.promotion});
+      before = position;
+      if (!before.children.has(move.san)) {
+        before.children.set(move.san, {...emptyPosition(chess.fen()), notation, word, san: move.san, color: move.color});
+      }
+      position = before.children.get(move.san);
+    }
+  }
+  if (stack.length) throw new Error('Unclosed variation.');
+  if (!roots.size) throw new Error('Paste a PGN containing at least one move.');
+  return [...roots.values()];
+}
+
+function makeMap(roots, side) {
+  const nodes = [], edges = [], transpositions = [];
+  const byPosition = new Map();
+  let depth = 0;
+  function dot(parent, position, moves, partial = false) {
+    const node = {parent, position, moves, partial, row: parent ? parent.row + 1 : 0, children: []};
+    nodes.push(node);
+    if (parent) parent.children.push(node);
+    depth = Math.max(depth, node.row);
+    if (moves.length && !partial) {
+      const key = positionKey(position.fen);
+      if (byPosition.has(key)) transpositions.push([byPosition.get(key), node]);
+      else byPosition.set(key, node);
+    }
+    return node;
+  }
+  function addChoices(parent, prefix, replies) {
+    let first;
+    for (const reply of replies) {
+      const node = dot(parent, reply, [...prefix, reply]);
+      edges.push([first || parent, node, first ? 'choice' : '']);
+      first ||= node;
+      expand(node);
+    }
+  }
+  function expand(parent) {
+    const {position} = parent;
+    if (position.fen.split(' ')[1] === side) {
+      addChoices(parent, [], position.children.values());
+      return;
+    }
+    for (const opponent of position.children.values()) {
+      if (opponent.children.size) {
+        addChoices(parent, [opponent], opponent.children.values());
+      } else {
+        edges.push([parent, dot(parent, opponent, [opponent], true), '']);
+      }
+    }
+  }
+  for (const root of roots) expand(dot(null, root, []));
+
+  // Give each subtree a contiguous range of columns, then centre its
+  // parent over that range. A single continuation stays directly above it.
+  let columns = 0;
+  function place(node) {
+    const firstColumn = columns;
+    for (const child of node.children) place(child);
+    if (!node.children.length) columns++;
+    node.column = (firstColumn + columns - 1) / 2;
+  }
+  const rootNodes = nodes.filter(node => !node.parent);
+  function placeAll() {
+    columns = 0;
+    for (const root of rootNodes) place(root);
+  }
+  placeAll();
+  if (transpositions.length) {
+    // Only try rearranging forks on a path to one of the linked dots.
+    const visited = new Set();
+    const forks = new Set();
+    for (const link of transpositions) {
+      for (let node of link) {
+        while (node && !visited.has(node)) {
+          visited.add(node);
+          if (node.children.length > 1) forks.add(node);
+          node = node.parent;
+        }
+      }
+    }
+    const candidates = [...forks].sort((a, b) => b.row - a.row);
+    const linkSpan = () => transpositions.reduce((sum, [a, b]) => sum + Math.abs(a.column - b.column), 0);
+    let best = linkSpan();
+    // Keep layout work bounded for very large repertoires.
+    let attempts = Math.min(512, Math.max(1, Math.floor(500_000 / nodes.length)));
+    for (let pass = 0; pass < 3 && attempts > 0; pass++) {
+      let improved = false;
+      for (const {children} of candidates) {
+        for (let i = 1; i < children.length && attempts > 0; i++) {
+          attempts--;
+          const left = children[i - 1];
+          const right = children[i];
+          children[i - 1] = right;
+          children[i] = left;
+          placeAll();
+          const span = linkSpan();
+          if (span < best) {
+            best = span;
+            improved = true;
+          } else {
+            children[i - 1] = left;
+            children[i] = right;
+          }
+        }
+      }
+      if (!improved) break;
+    }
+    placeAll();
+  }
+  return {nodes, edges, transpositions, depth, columns};
+}
+
+function svgElement(tag, attributes, content) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  if (content !== undefined) element.textContent = content;
+  return element;
+}
+
+let roots, map, zoom = 1, selected, width, height, svg;
+const viewport = $('viewport');
+const defaultDetail = $('detail').textContent;
+const translatorInput = document.getElementById('input');
+function goToStart() {
+  viewport.scrollTop = viewport.scrollHeight;
+  viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
+}
+function formatMoves(moves) {
+  if (moves.length === 2 && moves[0].color === 'w') {
+    return moves[0].notation + ' ' + moves[1].san;
+  }
+  return moves.map(move => move.notation).join(' ');
+}
+function draw() {
+  if (!map) return;
+  const mode = $('labels').value;
+  const words = mode === 'words' || mode === 'both';
+  const san = mode === 'san' || mode === 'both';
+  const showLinks = $('links').checked;
+  const labels = node => [
+    ...(words && node.moves.length ? [node.moves.map(move => move.word || move.notation).join(', ')] : []),
+    ...(san && node.moves.length ? [formatMoves(node.moves)] : [])
+  ];
+  const measure = document.createElement('canvas').getContext('2d');
+  let labelWidth = 0;
+  for (const node of map.nodes) {
+    for (const [index, label] of labels(node).entries()) {
+      measure.font = (words && index === 0) ? '13px system-ui' : '12px monospace';
+      labelWidth = Math.max(labelWidth, Math.ceil(measure.measureText(label).width));
+    }
+  }
+  const stepX = Math.max(100, labelWidth + 40);
+  const marginX = Math.max(50, labelWidth + 30);
+  const stepY = mode === 'both' ? 87 : 65;
+  width = 2 * marginX + (map.columns - 1) * stepX;
+  height = 86 + map.depth * stepY;
+  svg = svgElement('svg', {viewBox: '0 0 ' + width + ' ' + height, 'aria-label': 'Move tree, read from bottom to top'});
+  sizeSvg();
+  const x = node => marginX + node.column * stepX;
+  const y = node => height - 43 - node.row * stepY;
+  function path(d, kind) {
+    svg.append(svgElement('path', {d, class: 'edge ' + kind}));
+  }
+  for (const [from, to, kind] of map.edges) {
+    const mid = (y(from) + y(to)) / 2;
+    path(`M ${x(from)} ${y(from)} C ${x(from)} ${mid}, ${x(to)} ${mid}, ${x(to)} ${y(to)}`, kind);
+  }
+  if (showLinks) {
+    for (const [a, b] of map.transpositions) {
+      const bend = Math.min(y(a), y(b)) - 36;
+      const shift = x(a) === x(b) ? 24 : 0;
+      path(`M ${x(a)} ${y(a)} C ${x(a) + shift} ${bend}, ${x(b) + shift} ${bend}, ${x(b)} ${y(b)}`, 'trans');
+    }
+  }
+  for (const node of map.nodes) {
+    const isRoot = !node.moves.length;
+    const notation = isRoot ? 'Start' : formatMoves(node.moves);
+    const description = [notation, node.moves.map(move => move.word).filter(Boolean).join(', '),
+      node.partial ? 'Reply missing from PGN' : ''].filter(Boolean).join(' · ');
+    const group = svgElement('g', {
+      class: 'node' + (isRoot ? ' root' : '') + (node.partial ? ' partial' : ''),
+      transform: `translate(${x(node)} ${y(node)})`, role: 'button', tabindex: 0, 'aria-label': description
+    });
+    group.append(svgElement('title', {}, description),
+      svgElement('circle', {r: 13, fill: 'transparent'}), svgElement('circle', {r: 5, class: 'dot'}));
+    for (const [index, label] of labels(node).entries()) {
+      group.append(svgElement('text', {x: 12, y: index === 0 ? 4 : 22, class: !words || index ? 'sub' : ''}, label));
+    }
+    if (isRoot) group.append(svgElement('text', {x: 0, y: 23, 'text-anchor': 'middle'}, 'Start'));
+    function select() {
+      selected?.classList.remove('active');
+      group.classList.add('active');
+      selected = group;
+      const same = showLinks && !node.partial && !isRoot ? map.nodes.filter(other =>
+        other !== node && other.moves.length && !other.partial &&
+        positionKey(other.position.fen) === positionKey(node.position.fen)) : [];
+      $('detail').textContent = description + (same.length ? ' · Same position at ' +
+        same.map(other => formatMoves(other.moves)).join(' | ') : '');
+    }
+    group.addEventListener('click', select);
+    group.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(); }
+    });
+    svg.append(group);
+  }
+  viewport.replaceChildren(svg);
+  $('download-png').disabled = false;
+  $('download-svg').disabled = false;
+  $('download-status').textContent = '';
+  $('detail').textContent = defaultDetail;
+  selected = null;
+}
+function diagramImage(format) {
+  const imageWidth = Math.max(width, 200);
+  const imageHeight = height + 30;
+  // Aim for double resolution without exceeding practical canvas limits.
+  const scale = format === 'png'
+    ? Math.min(2, 8192 / Math.max(imageWidth, imageHeight), Math.sqrt(16_000_000 / imageWidth / imageHeight))
+    : 1;
+  const exportWidth = Math.max(1, Math.floor(imageWidth * scale));
+  const exportHeight = Math.max(1, Math.floor(imageHeight * scale));
+  const copy = svg.cloneNode(true);
+  copy.setAttribute('width', exportWidth);
+  copy.setAttribute('height', exportHeight);
+  copy.setAttribute('viewBox', `0 0 ${imageWidth} ${imageHeight}`);
+  const drawing = svgElement('g', {transform: 'translate(0 30)'});
+  while (copy.firstChild) drawing.append(copy.firstChild);
+  copy.append(svgElement('rect', {width: imageWidth, height: imageHeight, fill: 'white'}), drawing);
+
+  // Preserve the diagram's appearance when the image is opened without the page stylesheet.
+  const selector = 'path, circle.dot, text';
+  const drawn = svg.querySelectorAll(selector);
+  copy.querySelectorAll(selector).forEach((element, index) => {
+    const computed = getComputedStyle(drawn[index]);
+    for (const property of ['fill', 'stroke', 'stroke-width', 'stroke-dasharray',
+      'stroke-linecap', 'stroke-linejoin', 'paint-order', 'font-family', 'font-size', 'font-weight']) {
+      element.style.setProperty(property, computed.getPropertyValue(property));
+    }
+  });
+  copy.append(svgElement('text', {
+    x: 14, y: 20,
+    fill: '#455866', 'font-family': 'system-ui, sans-serif', 'font-size': 12
+  }, 'chessmemorypalace.com'));
+
+  const blob = new Blob([new XMLSerializer().serializeToString(copy)], {type: 'image/svg+xml;charset=utf-8'});
+  return {blob, exportWidth, exportHeight, scale};
+}
+
+async function downloadDiagram(format) {
+  if (!svg) return;
+  const status = $('download-status');
+  status.textContent = '';
+  let imageUrl;
+  try {
+    const {blob, exportWidth, exportHeight, scale} = diagramImage(format);
+    if (format === 'svg') {
+      downloadFile(blob, 'chess-memory-palace-tree-diagram.svg');
+      return;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = exportWidth;
+    canvas.height = exportHeight;
+
+    imageUrl = URL.createObjectURL(blob);
+    const image = new Image();
+    image.src = imageUrl;
+    await image.decode();
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!png) throw new Error('PNG encoding failed');
+    downloadFile(png, 'chess-memory-palace-tree-diagram.png');
+    if (scale < 1) {
+      status.textContent = 'The PNG was scaled down. Download SVG to keep the diagram sharp at any size.';
+    }
+  } catch {
+    status.textContent = format === 'png'
+      ? 'Could not create the PNG. Try Download SVG.'
+      : 'Could not create the SVG.';
+  } finally {
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+  }
+}
+
+function sizeSvg() {
+  svg.setAttribute('width', Math.ceil(width * zoom));
+  svg.setAttribute('height', Math.ceil(height * zoom));
+  $('zoom').value = Math.round(zoom * 100) + '%';
+  $('out').disabled = zoom <= .15;
+  $('in').disabled = zoom >= 2.5;
+}
+function changeZoom(factor) {
+  if (!svg) return;
+  const centerX = viewport.scrollLeft + viewport.clientWidth / 2;
+  const centerY = viewport.scrollTop + viewport.clientHeight / 2;
+  const previous = zoom;
+  zoom = Math.max(.15, Math.min(2.5, zoom * factor));
+  sizeSvg();
+  viewport.scrollLeft = centerX * zoom / previous - viewport.clientWidth / 2;
+  viewport.scrollTop = centerY * zoom / previous - viewport.clientHeight / 2;
+}
+function detectSide(positions) {
+  const alternatives = {w: 0, b: 0};
+  const pending = [...positions];
+  while (pending.length) {
+    const position = pending.pop();
+    const turn = position.fen.split(' ')[1];
+    alternatives[turn] += Math.max(0, position.children.size - 1);
+    for (const child of position.children.values()) pending.push(child);
+  }
+  // A repertoire usually branches more on the opponent's turn.
+  return alternatives.w > alternatives.b ? 'b' : 'w';
+}
+let detectedSide = 'w';
+function render(positions) {
+  const selectedSide = $('side').value;
+  map = makeMap(positions, selectedSide === 'auto' ? detectedSide : selectedSide);
+  zoom = 1;
+  draw();
+  goToStart();
+  const counts = map.nodes.filter(node => node.moves.length === 2).length;
+  $('status').textContent = counts + ' move ' + (counts === 1 ? 'pair' : 'pairs') + ' · ' +
+    map.transpositions.length + ' same-position ' + (map.transpositions.length === 1 ? 'link' : 'links');
+}
+$('side').addEventListener('change', () => { if (roots) render(roots); });
+$('labels').addEventListener('change', () => { draw(); goToStart(); });
+$('links').addEventListener('change', draw);
+$('download-png').addEventListener('click', () => downloadDiagram('png'));
+$('download-svg').addEventListener('click', () => downloadDiagram('svg'));
+$('in').addEventListener('click', () => changeZoom(1.25));
+$('out').addEventListener('click', () => changeZoom(.8));
+document.getElementById('load-example').addEventListener('click', () => {
+  const example = `[Event "Chess Memory Palace - Figure 5.3"]
+[Opening "Ruy Lopez: Exchange Variation"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 5. O-O f6
+6. d4 exd4
+    (6... Bg4 7. dxe5 (7. c3 Bd6) 7... Qxd1)
+7. Nxd4
+    (7. Qxd4 Qxd4 8. Nxd4 Bd7)
+7... c5 8. Nb3
+    (8. Ne2 Qxd1 9. Rxd1 Bd7 10. Nbc3
+        (10. Be3 O-O-O 11. Nbc3 Re8)
+     10... O-O-O 11. Be3 Re8 12. Rd2 Bc6 13. Rad1 b6
+     14. f3 (14. a4 Ne7) 14... Ne7 15. Nf4 Ng6 16. Nxg6 hxg6 17. Bf4 Be7)
+8... Qxd1 9. Rxd1 Bg4 10. f3 Be6 11. Nc3
+    (11. Bf4 c4 12. Nd4 O-O-O 13. Nc3 Bf7)
+    (11. Be3 b6 12. Nc3 (12. a4 Kf7) 12... Bd6)
+11... Bd6 12. Be3 b6 13. a4 Kf7 14. a5 c4 15. Nd4 b5 *`;
+  translatorInput.value = example;
+  document.getElementById('convert').click();
+});
+const fileInput = document.getElementById('map-file');
+document.getElementById('open-pgn-file').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    translatorInput.value = await file.text();
+    document.getElementById('convert').click();
+  } catch {
+    document.getElementById('error').textContent = 'Could not read this PGN file.';
+  } finally {
+    event.target.value = '';
+  }
+});
+return {
+  generate(pgn, options) {
+    const positions = parseRepertoire(pgn, options);
+    detectedSide = detectSide(positions);
+    $('side').options[0].textContent = detectedSide === 'w' ? 'Auto detect (White)' : 'Auto detect (Black)';
+    render(positions);
+    roots = positions;
+  }
+};
+})();
+try {
+  ({Chess} = await import({{ '/assets/js/chess.js' | relative_url | jsonify }}));
+  if (typeof Chess !== 'function') throw new Error('Chess export unavailable');
+  for (const id of ['convert', 'open-pgn-file', 'load-example']) $(id).disabled = false;
+  $('status').textContent = 'Ready.';
+} catch {
+  $('status').textContent = '';
+  $('error').textContent = 'The chess rules could not load. Refresh the page to try again.';
+}
+</script>
+
