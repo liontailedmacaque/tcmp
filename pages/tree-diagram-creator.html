@@ -2,8 +2,6 @@
 layout: default
 title: Tree diagram creator
 description: Add Image Notation to your PGN and create a downloadable tree diagram of your repertoire.
-# Keep .html here so GitHub Pages serves the generated file as HTML.
-# Use /tree-diagram-creator in navigation links.
 permalink: /tree-diagram-creator
 ---
 
@@ -26,6 +24,9 @@ permalink: /tree-diagram-creator
   font-size: .9rem;
   resize: vertical;
 }
+.cmp-translator #input { min-height: clamp(110px, 19vh, 150px); }
+.cmp-translator #convert { background: #a13932; }
+.cmp-translator #convert:not(:disabled):hover { background: #862c27; }
 .cmp-translator label { display: block; margin: 12px 0 5px; font-weight: 600; }
 .cmp-translator input::placeholder,
 .cmp-translator textarea::placeholder { color: var(--color-muted); opacity: 1; }
@@ -91,6 +92,9 @@ permalink: /tree-diagram-creator
 <p>Everything takes place in your browser. Your repertoire is not sent anywhere or stored.</p>
 <label for="input">Paste your PGN</label>
 <textarea id="input" spellcheck="false" placeholder="1. e4 e5 (1... c5 2. Nf3 {You can include variations}) 2. Nf3 Nc6 {You can include existing annotations}"></textarea>
+<div class="actions">
+  <button class="button button--primary" id="convert" type="button" disabled>Create tree diagram</button>
+</div>
 <div class="actions"><span>Or,</span><button class="button button--secondary" id="open-pgn-file" type="button" disabled>Open PGN file</button><input id="map-file" type="file" accept=".pgn,.txt,text/plain" hidden><button class="button button--secondary" id="load-example" type="button" disabled>Load example</button></div>
 <details id="customisation">
   <summary>Customise settings</summary>
@@ -125,12 +129,11 @@ permalink: /tree-diagram-creator
       <input id="promotion-q" type="text" value="" placeholder="Blank by default">
     </div>
   </div>
-  <button class="button button--secondary" id="close-customisation" type="button"><span aria-hidden="true">▴</span> Close settings</button>
+  <div class="actions">
+    <button class="button button--secondary" id="restore" type="button">Restore default settings</button>
+    <button class="button button--secondary" id="close-customisation" type="button"><span aria-hidden="true">▴</span> Close settings</button>
+  </div>
 </details>
-<div class="actions">
-  <button class="button button--primary" id="convert" disabled>Annotate PGN and create tree diagram</button>
-  <button class="button button--secondary" id="restore" type="button">Restore default settings</button>
-</div>
 <p class="muted" id="status" role="status">Loading chess rules…</p>
 <div id="error" role="alert"></div>
 <label for="output">Output PGN</label>
